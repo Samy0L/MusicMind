@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import 'chart_history.dart';
 
 class MusicProject {
   const MusicProject({
@@ -10,15 +11,20 @@ class MusicProject {
     required this.description,
     required this.createdAt,
     required this.updatedAt,
+    this.chart,
   });
   final String id, title, description;
   final DateTime createdAt, updatedAt;
+  final ChartHistory? chart;
   factory MusicProject.fromJson(Map<String, dynamic> json) => MusicProject(
     id: json['id'] as String,
     title: json['title'] as String,
     description: json['description'] as String,
     createdAt: DateTime.parse(json['createdAt'] as String),
     updatedAt: DateTime.parse(json['updatedAt'] as String),
+    chart: json['chart'] == null
+        ? null
+        : ChartHistory.fromJson(json['chart'] as Map<String, dynamic>),
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -26,7 +32,20 @@ class MusicProject {
     'description': description,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
+    if (chart != null) 'chart': chart!.toJson(),
   };
+  MusicProject copyWith({
+    String? title,
+    String? description,
+    ChartHistory? chart,
+  }) => MusicProject(
+    id: id,
+    title: title ?? this.title,
+    description: description ?? this.description,
+    chart: chart ?? this.chart,
+    createdAt: createdAt,
+    updatedAt: DateTime.now().toUtc(),
+  );
 }
 
 class AppSettings {
@@ -92,10 +111,13 @@ class LocalStore {
   }
 
   Future<void> writeProjects(List<MusicProject> projects) async {
-    if (!await preferences.setString(
-      projectsKey,
-      jsonEncode(projects.map((e) => e.toJson()).toList()),
-    )) {
+    final encoded = jsonEncode(projects.map((e) => e.toJson()).toList());
+    if (utf8.encode(encoded).length > 2000000) {
+      throw const FormatException(
+        'Local project storage limit is 2 MB. Export backups before removing old projects.',
+      );
+    }
+    if (!await preferences.setString(projectsKey, encoded)) {
       throw StateError('Could not save projects.');
     }
   }
@@ -109,7 +131,7 @@ class LocalStore {
     }
   }
 
-  MusicProject create(String title, String description) {
+  MusicProject create(String title, String description, {ChartHistory? chart}) {
     final clean = title.trim();
     if (clean.isEmpty || clean.length > 120 || description.length > 4000) {
       throw const FormatException(
@@ -123,6 +145,7 @@ class LocalStore {
       description: description,
       createdAt: now,
       updatedAt: now,
+      chart: chart,
     );
   }
 }

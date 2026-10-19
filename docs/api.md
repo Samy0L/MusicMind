@@ -2,6 +2,7 @@
 JSON, UUID identifiers, ISO-8601 UTC times. Implemented OpenAPI: /openapi.json; interactive /docs.
 
 Implemented:
+Phase 3 transposition, notation and instrument-pitch conversion execute in the local Dart theory engine. No theory HTTP endpoint was added; the proposed /theory/transpose route below remains unavailable.
 - GET /api/v1/health ? 200 {status:ok,api_version:v1}; process liveness.
 - GET /api/v1/ready ? SELECT 1; 200 {status:ready} or 503 {detail:Database unavailable}; database connectivity only.
 

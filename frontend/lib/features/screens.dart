@@ -214,6 +214,8 @@ class ToolGrid extends StatelessWidget {
                         Text(
                           tool.path == '/tuner'
                               ? 'Available - device validation pending'
+                              : tool.path == '/transpose'
+                              ? 'Available - local chart transposition'
                               : 'Planned · Phase ${tool.phase}',
                           style: Theme.of(context).textTheme.labelMedium,
                         ),
@@ -440,6 +442,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
               description: newDescription,
               createdAt: project.createdAt,
               updatedAt: DateTime.now().toUtc(),
+              chart: project.chart,
             );
       await ref.read(projectsProvider.notifier).save(value);
     });
@@ -511,6 +514,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                           .create(
                             '${project.title.length > 113 ? project.title.substring(0, 113) : project.title} (copy)',
                             project.description,
+                            chart: project.chart,
                           );
                       return ref.read(projectsProvider.notifier).save(copy);
                     });

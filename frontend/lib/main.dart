@@ -8,6 +8,7 @@ import 'core/design.dart';
 import 'features/screens.dart';
 import 'features/state.dart';
 import 'features/tuner/screen.dart';
+import 'features/transpose/screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -61,6 +62,8 @@ final router = GoRouter(
             path: tool.path,
             builder: (_, _) => tool.path == '/tuner'
                 ? const TunerScreen()
+                : tool.path == '/transpose'
+                ? const TransposeScreen()
                 : ModuleScreen(tool: tool),
           ),
       ],

@@ -1,6 +1,8 @@
 package ai.musicmind.musicmind
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -23,9 +25,35 @@ class MainActivity : FlutterActivity() {
     private var recording = AtomicBoolean(false)
     private var pending: MethodChannel.Result? = null
     private var generation = 0
+    private var exportResult: MethodChannel.Result? = null
+    private var exportBytes: ByteArray? = null
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "ai.musicmind/export").setMethodCallHandler { call, result ->
+            if (call.method != "save") { result.notImplemented() }
+            else if (exportResult != null) { result.error("busy", "Another export is in progress.", null) }
+            else {
+                try {
+                    val content = call.argument<String>("content") ?: throw IllegalArgumentException()
+                    val bytes = content.toByteArray(Charsets.UTF_8)
+                    require(bytes.size <= 2000000) { "Export exceeds 2 MB." }
+                    val filename = call.argument<String>("filename") ?: "musicmind_chart.txt"
+                    require(filename.length <= 100 && !filename.contains('/') && !filename.contains('\\'))
+                    exportResult = result
+                    exportBytes = bytes
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = call.argument<String>("mime") ?: "text/plain"
+                        putExtra(Intent.EXTRA_TITLE, filename)
+                    }
+                    startActivityForResult(intent, 1092)
+                } catch (_: Exception) {
+                    exportResult = null; exportBytes = null
+                    result.error("export", "Could not open the Android file picker.", null)
+                }
+            }
+        }
         EventChannel(engine.dartExecutor.binaryMessenger, "ai.musicmind/pcm").setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) { sink = events }
             override fun onCancel(arguments: Any?) { stopCapture(); sink = null }
@@ -43,6 +71,31 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    @Deprecated("Android activity-result compatibility bridge")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 1092) return
+        val result = exportResult ?: return
+        val bytes = exportBytes
+        exportBytes = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null || bytes == null) {
+            exportResult = null
+            result.success(false)
+            return
+        }
+        Thread({
+            try {
+                val stream = contentResolver.openOutputStream(uri, "wt") ?: throw IllegalStateException()
+                stream.use { it.write(bytes); it.flush() }
+                handler.post { if (exportResult === result) { exportResult = null; result.success(true) } }
+            } catch (_: Exception) {
+                try { contentResolver.delete(uri, null, null) } catch (_: Exception) { }
+                handler.post { if (exportResult === result) { exportResult = null; result.error("export", "Could not write the selected document. Choose another location.", null) } }
+            }
+        }, "MusicMindExport").start()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -116,5 +169,9 @@ class MainActivity : FlutterActivity() {
         }
         super.onPause()
     }
-    override fun onDestroy() { stopCapture(); super.onDestroy() }
+    override fun onDestroy() {
+        exportResult?.error("cancelled", "Export interrupted. Please retry.", null)
+        exportResult = null; exportBytes = null
+        stopCapture(); super.onDestroy()
+    }
 }

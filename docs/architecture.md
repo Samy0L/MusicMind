@@ -1,5 +1,7 @@
 # MusicMind AI — architecture and roadmap
 
+Phase 3 feature implementation: standalone Dart chord parser, key-aware/semitone transposition, Roman/Nashville views, instrument concert/written conversion, inline/column lyric handling, bounded local chart revisions and UTF-8 text/ChordPro/JSON export adapters. See [scope, conventions and acceptance](transposer.md). Platform acceptance is recorded separately in validation.md.
+
 Implementation update: tuner DSP, Web AudioWorklet and Android AudioRecord adapters are present. See [tuner status](tuner.md) and [validation](validation.md). Physical-device acceptance remains pending.
 
 Phase 0 design; Phase 1 implementation scope is navigation, dashboard, local projects/settings, backend health connection and relational infrastructure. Later music modules expose availability explanations, never fabricated recognition.

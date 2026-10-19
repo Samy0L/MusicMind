@@ -25,7 +25,14 @@ void main() {
           child: const MusicMindApp(),
         ),
       );
-      for (final route in ['/', '/tuner', '/projects', '/settings', '/tools']) {
+      for (final route in [
+        '/',
+        '/tuner',
+        '/transpose',
+        '/projects',
+        '/settings',
+        '/tools',
+      ]) {
         router.go(route);
         await tester.pumpAndSettle();
         expect(

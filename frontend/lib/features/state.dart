@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:convert';
 
 import '../core/storage.dart';
+import '../core/chart_history.dart';
 
 final storeProvider = Provider<LocalStore>(
   (ref) => throw StateError('Store must be initialized.'),
@@ -10,18 +12,62 @@ final projectsProvider = NotifierProvider<Projects, List<MusicProject>>(
 );
 
 class Projects extends Notifier<List<MusicProject>> {
+  bool _writing = false;
+  Future<void> _write(List<MusicProject> next) async {
+    if (_writing) throw StateError('Another save is in progress. Retry.');
+    _writing = true;
+    try {
+      await ref.read(storeProvider).writeProjects(next);
+      state = next;
+    } finally {
+      _writing = false;
+    }
+  }
+
   @override
   List<MusicProject> build() => ref.read(storeProvider).readProjects();
   Future<void> save(MusicProject project) async {
-    final next = [project, ...state.where((e) => e.id != project.id)];
-    await ref.read(storeProvider).writeProjects(next);
-    state = next;
+    final previous = state.where((p) => p.id == project.id).firstOrNull;
+    final saved = previous?.chart == null
+        ? project
+        : project.copyWith(chart: previous!.chart);
+    final next = [saved, ...state.where((e) => e.id != project.id)];
+    await _write(next);
   }
 
   Future<void> remove(String id) async {
     final next = state.where((e) => e.id != id).toList();
-    await ref.read(storeProvider).writeProjects(next);
-    state = next;
+    await _write(next);
+  }
+
+  Future<void> saveChart(
+    String projectId,
+    ChartHistory chart, {
+    required int expectedGeneration,
+  }) async {
+    final index = state.indexWhere((p) => p.id == projectId);
+    if (index < 0) throw StateError('Project no longer exists.');
+    final project = state[index];
+    if ((project.chart?.generation ?? 0) != expectedGeneration) {
+      throw StateError('Chart changed. Reload the project before saving.');
+    }
+    final previous = project.chart;
+    if (chart.generation != expectedGeneration + 1 ||
+        (previous != null &&
+            (chart.revisions.length < previous.revisions.length ||
+                chart.revisions.length > previous.revisions.length + 1 ||
+                List.generate(
+                  previous.revisions.length,
+                  (i) =>
+                      jsonEncode(previous.revisions[i].toJson()) !=
+                      jsonEncode(chart.revisions[i].toJson()),
+                ).any((changed) => changed)))) {
+      throw StateError('Saved revisions cannot be replaced or removed.');
+    }
+    await _write([
+      for (final p in state)
+        if (p.id == projectId) p.copyWith(chart: chart) else p,
+    ]);
   }
 }
 

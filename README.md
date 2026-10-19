@@ -1,6 +1,9 @@
 # MusicMind AI
 
-Incremental music application for Flutter Web and Android. Phase 0 design and Phase 1 foundation are implemented. Phase 2 now includes real local microphone capture and YIN tuning. Device acceptance remains pending. Chord recognition, transposition, harmonization and transcription are not implemented yet.
+Incremental music application for Flutter Web and Android. Phase 0 design and Phase 1 foundation are implemented. Phase 2 includes real local microphone capture and YIN tuning; device acceptance remains pending. Phase 3 transposer feature implementation includes notation, instrument conversion, saved revisions and file exports; Android/Web compilation is verified, with live device/browser acceptance still pending. Chord recognition, harmonization and transcription are not implemented yet.
+
+## Try the transposer
+Open Chord Transposer, choose source/target concert tonic and major/minor mode, enter `Cmaj7 | Am7 Dm9 G7(b9) | C/E`, then press Transpose. Add a semitone offset, select chord symbols/Roman/Nashville, or select written/concert pitches and a B-flat/E-flat/F instrument. For lyrics use `[C]Sing [G/B]along`, or select alternating chord/lyric pairs. Save revision creates or updates a local project; edit undo/redo and saved revision history preserve originals. Export text, ChordPro or JSON backup through browser downloads or the Android file picker; restore a JSON backup into a new project by pasting its contents. Drafts survive navigation during the session; save before closing the app. See [Phase 3 scope and conventions](docs/transposer.md).
 
 Read [architecture and roadmap](docs/architecture.md), [target database schema](docs/schema.md), [API contracts](docs/api.md), and [validation status](docs/validation.md).
 

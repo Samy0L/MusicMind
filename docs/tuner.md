@@ -1,6 +1,6 @@
 ﻿# Tuner implementation and device evaluation
 
-Status: Phase 2 source implementation, automated DSP/adapter tests and Web compilation. Real-instrument/device acceptance remains pending. Android packaging is blocked by Gradle download network restrictions in the agent environment.
+Status: Phase 2 source implementation, automated DSP/adapter tests and Web compilation. Android debug packaging also passed during the Phase 3 implementation work on 2026-10-19. Real-instrument/device acceptance remains pending; APK compilation does not establish tuner accuracy, latency or microphone behavior.
 
 ## Implementation
 - Pure Dart YIN: DC-invariant RMS gate, 31-tap Hamming-windowed sinc low-pass before integer decimation, cumulative mean normalized difference, local minimum selection, strong-harmonic comparison, full-resolution period refinement and parabolic interpolation.
