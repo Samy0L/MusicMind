@@ -1,0 +1,120 @@
+# MusicMind AI — agent instructions and project checkpoint
+
+Last updated: 2026-10-19. Read this file before changing the project. Update the checkpoint after meaningful implementation or validation work. Record evidence, remaining gaps, and the next concrete step; never mark a phase complete solely because source code exists.
+
+## Objective and working rules
+
+Build a functional, production-oriented music application for Android and Web incrementally. The user's master development specification is the product direction. Do not restart the existing application or attempt all modules at once.
+
+- Never fabricate microphone readings, recognition, transcription, processing progress, or benchmark results. Clearly distinguish synthetic test fixtures from real user audio.
+- Keep UI, persistence, deterministic music theory, DSP, platform capture, backend processing, and notation adapters separate. Prefer typed contracts and minimal abstractions.
+- Preserve original audio, raw timing, chord progressions, and transformations; important edits must use revisions and support correction.
+- A feature needs actual processing, error handling, appropriate tests, realistic-input verification, platform validation, and documented limitations before being declared complete.
+- Do not store secrets in source. Authentication and per-user authorization must precede private backend data endpoints. Validate uploads by content; bound FFmpeg/worker resources and clean temporary files.
+- Use deterministic algorithms for theory. Treat transcription and harmonic estimates as uncertain. Declare supported chord vocabularies explicitly and harmonization without melody as provisional.
+- Update documentation when scope or verification changes. Do not claim planned infrastructure or unavailable modules are implemented.
+
+## Architecture and source of truth
+
+Phase 0 architecture and Phase 1 foundation already exist. Read these before implementation:
+
+- `README.md`: Windows setup, execution commands, supported functionality.
+- `docs/architecture.md`: architecture diagram, screen map, decisions, roadmap, acceptance criteria, risks.
+- `docs/schema.md`: relational schema and typed musical value objects; distinguishes migrated tables from planned tables.
+- `docs/api.md`: implemented API and proposed versioned contracts.
+- `docs/tuner.md`: tuner design and device acceptance protocol.
+- `docs/validation.md`: recorded verification evidence and unresolved environment/platform gaps.
+
+Client: Flutter/Dart, Material 3, Riverpod, go_router, Dio. Dark graphite/charcoal with teal, blue, purple accents; optional light theme. Responsive desktop rail/mobile bottom navigation.
+
+Backend: FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL. Redis, Celery, private S3-compatible storage, FFmpeg, and SSE are the intended asynchronous analysis architecture; do not assume they are integrated merely because development infrastructure is defined.
+
+Real-time tuning runs locally to reduce latency and avoid continuous audio upload. Expensive offline recognition/transcription belongs in bounded asynchronous server workers. Evaluate librosa, NumPy/SciPy, Essentia, Basic Pitch, PyTorch/source separation, and music21 as relevant to each phase, including licensing and runtime compatibility. MusicXML is the score interchange format; retain MIDI-like events and separate notation rendering from score editing/playback. Web JS renderers require an Android-compatible alternative.
+
+## Repository map
+
+- `frontend/lib/core`: API, storage, domain contracts.
+- `frontend/lib/features`: UI and application state.
+- `frontend/test`: widget, persistence, DSP, controller, and Web audio adapter tests.
+- `frontend/web`: browser integration and audio capture assets.
+- `frontend/android`: native Android application and capture integration.
+- `backend/app`: API, configuration, SQLAlchemy models.
+- `backend/migrations`: Alembic migrations.
+- `backend/tests`: API and migration tests.
+- `infra`: local service configuration.
+- `.github/workflows`: automated checks.
+- `.tooling`: ignored local tooling/cache; not product source.
+
+## Current implementation checkpoint
+
+1. Phase 0: architecture, schema, API plans, design system, and milestone documentation present.
+2. Phase 1: responsive dashboard/navigation; local create/edit/rename/duplicate/delete projects; persisted theme, A4 calibration, and backend origin; real backend connection diagnostics. FastAPI health/readiness endpoints and initial users/projects/user_settings models/migration exist. Local projects are device/browser scoped, without cloud synchronization or audio storage. PostgreSQL acceptance is pending.
+3. Phase 2: real microphone capture adapters for Web (AudioWorklet) and Android (AudioRecord), local YIN pitch estimation, chromatic/automatic string modes, presets/custom tuning, frequency/cents/confidence feedback. Source and automated fixtures exist; real instrument/device acceptance and Android compilation remain pending. Do not call this a fully validated tuner yet.
+4. Phases 3–7: not implemented. Transposer, chord recognition, harmonizer, and transcription screens must not be mistaken for functional analysis modules.
+
+## Verification evidence and limitations
+
+Most recent status inspection on 2026-10-19:
+
+- Backend tests rerun: 4 passed; one Starlette/httpx deprecation warning.
+- Node Web audio adapter tests rerun: 4 passed; mocked browser boundaries, not live microphone evidence.
+- Existing validation record reports 37 Flutter tests passed, clean Dart analysis/formatting, and a successful Web release build. These were not successfully rerun during the latest status inspection.
+- Flutter rerun blockers: workspace SDK launcher reports missing Git clone metadata; invoking the cached Flutter tool directly encounters denied telemetry writes outside the workspace. Earlier validation used a workspace SDK and temporary drive mapping to avoid paths-with-spaces issues. Resolve execution environment without changing application behavior or overstating validation.
+- Android build previously blocked by Gradle download/network restrictions. No verified APK or Android microphone result.
+- Docker unavailable on PATH. PostgreSQL/Redis/MinIO execution and PostgreSQL migration round trip remain unverified. SQLite migration tests do not substitute for PostgreSQL.
+- Live browser microphone, latency, real-instrument accuracy, and visual browser/device acceptance remain open.
+- No `.git` repository found at workspace root during status inspection. Do not claim commit/branch/clean-working-tree status without checking again.
+
+The user is currently trying to run on an Android phone from Windows. Their `flutter doctor --android-licenses` reports that the option is no longer needed. This alone does not establish a working Android toolchain or a connected device. Request actual `flutter doctor`, `flutter devices`, or build output when diagnosing further. Tuning and local projects do not require Docker/backend.
+
+## Commands
+
+From `frontend`:
+
+```text
+flutter pub get
+flutter run -d chrome --web-port 8080
+flutter devices
+flutter run -d <actual-android-device-id>
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze
+flutter test
+node --test test/web_audio.test.cjs
+flutter build web
+flutter build apk --debug
+```
+
+From `backend`:
+
+```text
+uv sync
+uv run pytest
+uv run alembic upgrade head
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Existing backend environment can run tests with `.venv\Scripts\python.exe -m pytest -q`. From the root, Docker services use `docker compose -f infra/compose.yaml up -d`; Docker Desktop must be installed/running. Copy `backend/.env.example` to `backend/.env` only for initial setup; do not overwrite existing configuration. Run migration downgrade/upgrade checks only against disposable databases.
+
+Web backend origin: `http://localhost:8000`. Android emulator: `http://10.0.2.2:8000`. A physical phone needs a reachable development backend address/configuration if backend features are used; its localhost is the phone itself. Web microphone capture needs localhost or HTTPS. Android native development requires SDK/JDK, USB debugging and an authorized device. iOS native builds require macOS/Xcode and are outside the current Android/Web target.
+
+## Next work and phased roadmap
+
+Android troubleshooting update: the user's Samsung SM S938B (R3CY80EBGAB) is detected over USB. After the NDK installation step, the next build installed Android platforms 35/36 and reached Kotlin compilation, then failed in shared_preferences_android incremental caches because Pub sources are on C: and the project is on D:. `frontend/android/gradle.properties` now disables Kotlin incremental compilation (`kotlin.incremental=false`) to bypass that cross-drive path conversion. This can slow rebuilds. A clean rebuild/device launch still needs verification; no successful APK is claimed.
+
+First resolve Android execution and finish Phase 2 acceptance: inspect actual toolchain/device output, compile debug APK, validate permission/start/stop/error behavior, test real guitar and silence, assess octave stability, and measure latency. Record hardware, inputs, methodology, and outcomes; do not invent scores.
+
+Then Phase 3: standalone typed chord/theory engine, structural parsing (including extensions, alterations and slash bass), key-aware major/minor transposition, semitone offsets, lyric alignment, Roman/Nashville display, explicit concert/written pitch, export. Tests must cover advanced symbols, enharmonics, inversions, and round trips.
+
+Phase 4: authenticated private uploads and bounded decoding/jobs, validated offline chord vocabulary and timeline with confidence/alternatives/manual revisions; only introduce live recognition after offline validation.
+
+Phase 5: simple/musical harmonization, style/intensity/difficulty, duration and melody constraints, individual accept/reject, reasons, undo/redo, immutable originals.
+
+Phase 6: isolated melody first, raw MIDI events, uncertain key/tempo/meter estimates, quantization preserving raw timing, valid editable MusicXML, playback and supported exports. Evaluate polyphonic/separated/mixed sources independently; never collapse mixtures into an arbitrary melody or hardcode meter.
+
+Phase 7: authorization/security tests, quotas/cancellation, performance, monitoring, backups, signed Android release, Web deployment. Expand evaluation datasets with licensed/consented real recordings and task-specific metrics. No production-readiness claim until acceptance evidence exists.
+
+## Latest tuner iteration
+
+The user confirms Android tuner execution on Samsung SM S938B but reports unstable detection. Added a five-frame median/log-frequency smoother, two-frame large-jump confirmation, and a labeled 0.9-second hold across rejected PCM frames. RMS gate lowered to 0.003; periodicity rejection unchanged. Added headstock-inspired string buttons and a larger target-note display. New regression fixtures cover dropouts, outliers, string changes, jitter, and quiet tones. Phone acceptance of this iteration is pending. Earlier Android-not-running statements above are historical.
+
+Verification for this iteration: all 41 Flutter tests passed, including 320px/1.5x text responsive layout, and targeted Dart analysis found no issues. Used temporary M: workspace mapping and explicitly compiled the objective_c hook to bypass local SDK path-with-spaces/cache problems. No new Android APK or real-device stability benchmark was run by the agent.

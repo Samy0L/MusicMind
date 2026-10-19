@@ -1,0 +1,9 @@
+.tooling/
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+*.sqlite
+frontend/build/
+frontend/.dart_tool/
+frontend/android/local.properties
