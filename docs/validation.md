@@ -44,3 +44,25 @@ See tuner.md for the manual microphone/device protocol. CI includes backend test
 ## Tuner stability and layout iteration ? 2026-10-19
 
 User confirms the previous Android tuner runs on Samsung SM S938B, but reports unstable detection. Updated bounded held-reading display, log-frequency smoothing, jump confirmation, quieter RMS gate, and headstock-style string controls. All 41 Flutter tests pass, including new tracking/quiet-tone tests and responsive 320/600/1440px layouts. Targeted Dart analysis is clean. Updated Android behavior and appearance still require physical-device acceptance; no new accuracy/latency benchmark is claimed.
+# 2026-10-20 song page iteration
+
+## Gradle native-access warning
+
+Reproduced System::load from native-platform on Gradle 9.3.1 / JetBrains JDK 25.0.3. Configured --enable-native-access=ALL-UNNAMED in both wrapper launchers and daemon org.gradle.jvmargs. Windows gradlew --version and gradlew help --console=plain then passed without the restricted-native-access warning (help: BUILD SUCCESSFUL, 19s). POSIX launcher not executed here. Existing AGP/Kotlin compatibility deprecation warnings are separate and remain. This was a launcher configuration check, not a new APK build.
+
+## Camera/gallery import verification
+
+Final source: 76 Flutter regressions passed, seven Node Web audio/photo adapter tests passed, clean lib/test/tool analysis and formatting (45 Dart files). New coverage includes geometry/unknown-text preservation, slash-chord anchors/transposition, required review/correction/source persistence, picker cancellation/failure/late completion, failed-save retry, and shared-photo duplicate/delete retention. CI now includes the photo Web adapter tests; no CI execution is claimed.
+
+Real Tesseract.js 6.0.1 English/Romanian OCR ran on tool/fixtures/song_photo.png, an original authored synthetic printed sheet. Output contained 16 words and the intended C, G/B, Am7 and F symbols; the actual output geometry passed a separate Dart chart/transposition test. This is not a real-camera dataset, browser-runtime pass, ML Kit evaluation or recognition benchmark. Two photo-review widget renders at 320/1440px passed and were visually inspected with the image loaded. OCR JSON/PNGs are in ignored .tooling/photo-ocr-validation.
+
+Final Android debug packaging passed: 190,821,290 bytes; SHA-256 944C126D84406F7DF53B84DD43E34C14E59F250A2747130C97F722C94375FA6F. A known missing Git-metadata launcher problem required the reversible cached-tool shim. A later incremental packageDebug run failed with a stale classes.dex mapping; clearing only the verified generated packageDebug cache resolved it (final cached build 5.3s). Launcher and original Android local SDK path were restored. Web release compilation passed in 38.8s including WASM dry run; existing nonfatal Cupertino font warning remains.
+
+Samsung/live-Web acceptance is pending: camera/gallery access, cancel/denial, real-page orientation/blur/accidental/diacritic accuracy, correction/save/reopen/source-photo persistence, Android lost-picker recovery, browser model downloads and IndexedDB/quota failures. Photos are local, capped at 12 MiB/24 MP, with 100 MiB application photo storage and 60s Android/90s Web recognition bounds. Cross-store crash cleanup is not transactional; chart backups exclude originals/provenance. See [photo import](photo-import.md). Native plugins require a full stop and flutter run after flutter pub get.
+
+Add song fix: replaced the cached-draft switch with an explicit creation dialog and durable new project save. Full suite passed 71 tests; lib/test/tool analysis found no issues. Regression exercises title validation, first-song save, chord insertion, cancel and creating a second song without modifying the first. New song options use C-to-C. Live phone/browser dialog and keyboard acceptance remains pending. Restart the running Flutter application to load the fix.
+
+Final visual QA: both 320px and 1440px preview renders passed and were visually inspected; chord/lyric alignment is visible in the new card. Updated preview tooling targets Transposed song. Final lib/test/tool analysis found no issues. These renders do not establish live browser/device acceptance.
+
+Phase 3 now renders bracket anchors as chords above lyrics and offers lyrics-only display, font sizing and validated chord insertion at the text cursor. Existing revisions remain the storage model. Full Flutter suite: 70 passed before adding the cursor insertion test; the updated three-test editor file subsequently passed, including invalid chord rejection and saved lyric/chord text. New renderer coverage checks adjacent long chords, plain lyrics, blank lines, alternating pairs and 320px lyrics-only rendering. Dart lib/test analysis passed. Execution used temporary M: mapping after the direct SDK native-hook runner failed on spaces in the workspace path. No new Android/Web package build or live platform acceptance is claimed. Check Samsung and browser author/save/reopen/transpose/export next.
+

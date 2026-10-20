@@ -1,4 +1,6 @@
 # API v1
+
+Phase 3 photo imports use local camera/gallery and OCR adapters; there is no photo upload, OCR HTTP endpoint or server image store. Device-local provenance and image persistence are described in [photo import](photo-import.md).
 JSON, UUID identifiers, ISO-8601 UTC times. Implemented OpenAPI: /openapi.json; interactive /docs.
 
 Implemented:

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import 'chart_history.dart';
+import 'photo_chart.dart';
 
 class MusicProject {
   const MusicProject({
@@ -12,10 +13,12 @@ class MusicProject {
     required this.createdAt,
     required this.updatedAt,
     this.chart,
+    this.photoSource,
   });
   final String id, title, description;
   final DateTime createdAt, updatedAt;
   final ChartHistory? chart;
+  final PhotoSource? photoSource;
   factory MusicProject.fromJson(Map<String, dynamic> json) => MusicProject(
     id: json['id'] as String,
     title: json['title'] as String,
@@ -25,6 +28,9 @@ class MusicProject {
     chart: json['chart'] == null
         ? null
         : ChartHistory.fromJson(json['chart'] as Map<String, dynamic>),
+    photoSource: json['photoSource'] == null
+        ? null
+        : PhotoSource.fromJson(json['photoSource'] as Map<String, dynamic>),
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -33,16 +39,19 @@ class MusicProject {
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
     if (chart != null) 'chart': chart!.toJson(),
+    if (photoSource != null) 'photoSource': photoSource!.toJson(),
   };
   MusicProject copyWith({
     String? title,
     String? description,
     ChartHistory? chart,
+    PhotoSource? photoSource,
   }) => MusicProject(
     id: id,
     title: title ?? this.title,
     description: description ?? this.description,
     chart: chart ?? this.chart,
+    photoSource: photoSource ?? this.photoSource,
     createdAt: createdAt,
     updatedAt: DateTime.now().toUtc(),
   );
@@ -131,7 +140,12 @@ class LocalStore {
     }
   }
 
-  MusicProject create(String title, String description, {ChartHistory? chart}) {
+  MusicProject create(
+    String title,
+    String description, {
+    ChartHistory? chart,
+    PhotoSource? photoSource,
+  }) {
     final clean = title.trim();
     if (clean.isEmpty || clean.length > 120 || description.length > 4000) {
       throw const FormatException(
@@ -146,6 +160,7 @@ class LocalStore {
       createdAt: now,
       updatedAt: now,
       chart: chart,
+      photoSource: photoSource,
     );
   }
 }

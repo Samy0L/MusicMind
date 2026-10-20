@@ -515,6 +515,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                             '${project.title.length > 113 ? project.title.substring(0, 113) : project.title} (copy)',
                             project.description,
                             chart: project.chart,
+                            photoSource: project.photoSource,
                           );
                       return ref.read(projectsProvider.notifier).save(copy);
                     });

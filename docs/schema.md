@@ -1,4 +1,6 @@
 # Database design
+
+Phase 3 photo import additionally stores optional device-local project `photoSource: {id, rawText, engine}` metadata. The immutable source image is stored separately in Android application-support files or browser IndexedDB, not SharedPreferences/PostgreSQL. Project copies share a source reference. Chart backups do not embed the image or this provenance; see [photo import](photo-import.md).
 PostgreSQL UUID primary keys; created_at/updated_at timestamptz on all tables. Index every FK; owner/updated project index and job status index. Phase 1 migrates users/projects/user_settings only; remaining tables are planned.
 
 | Table | Key columns / constraints |

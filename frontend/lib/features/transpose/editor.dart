@@ -10,6 +10,10 @@ import '../../core/export_file.dart';
 import '../screens.dart';
 import '../state.dart';
 import 'session.dart';
+import 'song_sheet.dart';
+import 'add_song_dialog.dart';
+import '../../core/photo_chart.dart';
+import '../../core/photo_import.dart';
 
 class TransposeScreen extends ConsumerStatefulWidget {
   const TransposeScreen({super.key});
@@ -21,6 +25,9 @@ class _TransposeScreenState extends ConsumerState<TransposeScreen> {
   final input = TextEditingController(), title = TextEditingController();
   String? output, error;
   bool busy = false;
+  bool showChords = true;
+  double songFontSize = 18;
+  NewSong? pendingSong;
   ChartExportFormat exportFormat = ChartExportFormat.text;
   static const keys = [
     'C',
@@ -52,7 +59,70 @@ class _TransposeScreenState extends ConsumerState<TransposeScreen> {
     super.initState();
     input.text = draft.text;
     title.text = draft.title;
+    WidgetsBinding.instance.addPostFrameCallback((_) => recoverPhoto());
   }
+
+  Future<void> recoverPhoto() async {
+    try {
+      final scan = await ref.read(photoImporterProvider).recover();
+      if (mounted &&
+          scan != null &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        await addSong(recovered: scan);
+      }
+    } on MissingPluginException {
+      // Widget tests and older installations have no photo picker channel.
+    } catch (_) {
+      if (mounted) {
+        notice(
+          'An interrupted photo import could not be recovered. Choose the photo again in Add song.',
+        );
+      }
+    }
+  }
+
+  Future<void> viewSourcePhoto(PhotoSource source) => perform(() async {
+    final bytes = await ref.read(photoImporterProvider).load(source.id);
+    if (bytes == null) {
+      throw StateError('Original photo is unavailable on this device.');
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Original song photo'),
+        content: SizedBox(
+          width: 700,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: 360,
+                  child: InteractiveViewer(
+                    child: Image.memory(
+                      bytes,
+                      cacheWidth: 1800,
+                      errorBuilder: (_, _, _) =>
+                          const Text('Photo could not be decoded.'),
+                    ),
+                  ),
+                ),
+                const Text('Original recognized text (before corrections)'),
+                SelectableText(source.rawText),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  });
 
   void syncControllers() {
     if (input.text != draft.text) {
@@ -117,6 +187,63 @@ class _TransposeScreenState extends ConsumerState<TransposeScreen> {
     });
   }
 
+  Future<void> insertChord() async {
+    final controller = TextEditingController(text: 'C');
+    String? problem;
+    final route = DialogRoute<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Insert chord above lyrics'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: 'Chord',
+              hintText: 'Am7, G/B, Dsus4',
+              errorText: problem,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                try {
+                  final chord = controller.text.trim();
+                  if (chord != 'N.C.') ChordSymbol.parse(chord);
+                  Navigator.pop(context, chord);
+                } on FormatException catch (e) {
+                  update(() => problem = e.message);
+                }
+              },
+              child: const Text('Insert'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final chord = await Navigator.of(context).push(route);
+    await route.completed;
+    controller.dispose();
+    if (chord == null || !mounted) return;
+    final selection = input.selection;
+    final position = selection.isValid ? selection.start : input.text.length;
+    final text = input.text.replaceRange(position, position, '[$chord]');
+    if (text.length > 20000) {
+      notice('Chart limit is 20,000 characters.');
+      return;
+    }
+    input.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: position + chord.length + 2),
+    );
+    session.edit(text: text);
+    invalidate();
+  }
+
   Future<void> save() => perform(() async {
     final current = draft;
     if (current.title.trim().isEmpty || current.title.length > 120) {
@@ -143,6 +270,59 @@ class _TransposeScreenState extends ConsumerState<TransposeScreen> {
     session.committed(next, id);
     notice('Revision ${next.current.number} saved on this device');
   });
+
+  Future<void> addSong({PhotoScan? recovered}) async {
+    final importer = ref.read(photoImporterProvider);
+    final song = await showDialog<NewSong>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AddSongDialog(
+        importer: importer,
+        recovered: recovered,
+        initial: pendingSong,
+      ),
+    );
+    if (song == null || !mounted) return;
+    pendingSong = song;
+    await perform(() async {
+      final history = ChartHistory.first(
+        song.text,
+        const ChartOptions(target: 'C'),
+      );
+      var project = ref
+          .read(storeProvider)
+          .create(song.title, '', chart: history);
+      final scan = song.photo;
+      if (scan != null) {
+        await importer.retain(project.id, scan.bytes);
+        project = project.copyWith(
+          photoSource: PhotoSource(
+            id: project.id,
+            rawText: scan.rawText,
+            engine: scan.engine,
+          ),
+        );
+      }
+      try {
+        await ref.read(projectsProvider.notifier).save(project);
+      } catch (_) {
+        if (scan != null) await importer.remove(project.id);
+        rethrow;
+      }
+      session.switchProject(project);
+      pendingSong = null;
+      if (!mounted) return;
+      syncControllers();
+      invalidate();
+      notice('Song created and saved on this device');
+    });
+    if (mounted && pendingSong != null) {
+      notice(
+        'Song not saved. Add song will reopen your draft so you can retry.',
+      );
+    }
+  }
+
   Future<void> moveHistory(ChartHistory history) => perform(() async {
     if (draft.dirty) {
       throw StateError(
@@ -261,6 +441,10 @@ class _TransposeScreenState extends ConsumerState<TransposeScreen> {
     final projects = ref.watch(projectsProvider);
     final options = current.options;
     final history = current.history;
+    final photoSource = projects
+        .where((p) => p.id == current.projectId)
+        .firstOrNull
+        ?.photoSource;
     final projectExists =
         current.projectId == null ||
         projects.any((p) => p.id == current.projectId);
@@ -270,6 +454,58 @@ class _TransposeScreenState extends ConsumerState<TransposeScreen> {
       subtitle:
           'Transpose, compare and save your chart. Processing stays on this device.',
       children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: busy ? null : () => addSong(),
+              icon: const Icon(Icons.library_music),
+              label: const Text('Add song'),
+            ),
+            FilterChip(
+              label: const Text('Show chords'),
+              selected: showChords,
+              onSelected: (value) => setState(() => showChords = value),
+            ),
+            if (photoSource != null)
+              OutlinedButton.icon(
+                onPressed: busy ? null : () => viewSourcePhoto(photoSource),
+                icon: const Icon(Icons.image_outlined),
+                label: const Text('Original photo'),
+              ),
+            IconButton(
+              tooltip: 'Smaller song text',
+              onPressed: songFontSize <= 14
+                  ? null
+                  : () => setState(() => songFontSize -= 2),
+              icon: const Icon(Icons.text_decrease),
+            ),
+            IconButton(
+              tooltip: 'Larger song text',
+              onPressed: songFontSize >= 30
+                  ? null
+                  : () => setState(() => songFontSize += 2),
+              icon: const Icon(Icons.text_increase),
+            ),
+          ],
+        ),
+        Text(
+          output == null ? 'Original song' : 'Transposed song',
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
+        SongSheet(
+          title: current.title,
+          text: output ?? current.text,
+          layout: options.layout,
+          showChords: showChords,
+          fontSize: songFontSize,
+        ),
+        if (photoSource != null)
+          const Text(
+            'The original photo stays on this device. Text and JSON exports include the chart, not the photo.',
+          ),
+        const SizedBox(height: 16),
         const Text(
           'Use chord symbols separated by spaces or bars; bracket chords inside lyrics: [C]Sing [G/B]along. For chord-over-lyric sheets choose alternating chord / lyric lines.',
         ),
@@ -419,13 +655,25 @@ class _TransposeScreenState extends ConsumerState<TransposeScreen> {
           style: const TextStyle(fontFamily: 'monospace'),
           decoration: const InputDecoration(
             labelText: 'Original chart',
-            hintText: 'Cmaj7 | Am7 Dm9 G7(b9) | C/E',
+            hintText:
+                '[C]Your first lyric [G]line\n[Am]Your next lyric [F]line',
+            helperText:
+                'Place the cursor before a word, then insert a chord. Save revision adds the song to My Projects.',
           ),
           onChanged: (text) {
             session.edit(text: text);
             invalidate();
           },
         ),
+        if (options.layout == ChartLayout.inline)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: busy ? null : insertChord,
+              icon: const Icon(Icons.add),
+              label: const Text('Insert chord at cursor'),
+            ),
+          ),
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,
@@ -520,14 +768,6 @@ class _TransposeScreenState extends ConsumerState<TransposeScreen> {
           ),
         if (output != null) ...[
           const SizedBox(height: 24),
-          const Text('Transposed chart'),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SelectableText(
-              output!,
-              style: const TextStyle(fontFamily: 'monospace'),
-            ),
-          ),
           const SizedBox(height: 12),
           Wrap(
             spacing: 12,

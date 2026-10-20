@@ -87,7 +87,7 @@ void main() {
       await tester.ensureVisible(find.text('Transpose'));
       await tester.tap(find.text('Transpose'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Transposed chart'));
+      await tester.ensureVisible(find.text('Transposed song'));
       await tester.pumpAndSettle();
       await capture('output-${width.toInt()}');
       expect(tester.takeException(), isNull);

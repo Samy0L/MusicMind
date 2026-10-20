@@ -41,5 +41,5 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: node --test test/web_audio.test.cjs
+      - run: node --test test/web_audio.test.cjs test/photo_web.test.cjs
       - run: flutter build web

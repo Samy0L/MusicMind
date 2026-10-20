@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../core/storage.dart';
 import '../core/chart_history.dart';
+import '../core/photo_import.dart';
 
 final storeProvider = Provider<LocalStore>(
   (ref) => throw StateError('Store must be initialized.'),
@@ -36,8 +37,16 @@ class Projects extends Notifier<List<MusicProject>> {
   }
 
   Future<void> remove(String id) async {
+    final source = state.where((p) => p.id == id).firstOrNull?.photoSource;
     final next = state.where((e) => e.id != id).toList();
     await _write(next);
+    if (source != null && !next.any((p) => p.photoSource?.id == source.id)) {
+      try {
+        await ref.read(photoImporterProvider).remove(source.id);
+      } catch (_) {
+        /* Metadata deletion succeeded; a local orphan may remain. */
+      }
+    }
   }
 
   Future<void> saveChart(
