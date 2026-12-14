@@ -1,5 +1,7 @@
 # Database design
 
+The 2026-11-16 Cântări reader additionally stores optional device-local reading preferences outside projects: `musicmind.songReading.v1` contains `{schema: 1, songs: {id: {openedAt, tonic?}}}`, bounded to 1,000 entries. This records library openings and selected concert tonic without changing chart generations, source text or modification timestamps. Existing project/favorite formats are unchanged; no PostgreSQL migration occurred. See [scope and limits](cantari-development.md).
+
 Phase 3 photo import additionally stores optional device-local project `photoSource: {id, rawText, engine}` metadata. The immutable source image is stored separately in Android application-support files or browser IndexedDB, not SharedPreferences/PostgreSQL. Project copies share a source reference. Chart backups do not embed the image or this provenance; see [photo import](photo-import.md).
 PostgreSQL UUID primary keys; created_at/updated_at timestamptz on all tables. Index every FK; owner/updated project index and job status index. Phase 1 migrates users/projects/user_settings only; remaining tables are planned.
 

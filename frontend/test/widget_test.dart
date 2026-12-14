@@ -20,8 +20,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Make room for your next idea.'), findsOneWidget);
-      await tester.tap(find.text('Projects'));
+      expect(find.text('Guitar Tuner'), findsOneWidget);
+      await tester.tap(find.byTooltip('My Projects'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('New project'));
       await tester.pumpAndSettle();
@@ -51,8 +51,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.text('Start tuner'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Start Tuner'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../core/music_visuals.dart';
+import '../core/design.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -152,7 +154,10 @@ class PageBody extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(24),
+    padding: EdgeInsets.symmetric(
+      horizontal: MediaQuery.sizeOf(context).width < 600 ? 16 : 24,
+      vertical: 16,
+    ),
     child: Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -160,9 +165,66 @@ class PageBody extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: Theme.of(context).textTheme.headlineMedium),
-            const SizedBox(height: 8),
-            Text(subtitle, style: Theme.of(context).textTheme.bodyLarge),
+            Stack(
+              fit: StackFit.passthrough,
+              children: [
+                if (title == 'Cântări')
+                  Positioned(
+                    right: -16,
+                    top: -16,
+                    width: 230,
+                    height: 110,
+                    child: ExcludeSemantics(
+                      child: Opacity(
+                        opacity: .65,
+                        child: CustomPaint(
+                          painter: const SongbookGuitarPainter(),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (title == 'Tools')
+                  const Positioned(
+                    right: -24,
+                    top: -4,
+                    width: 240,
+                    height: 68,
+                    child: ExcludeSemantics(
+                      child: CustomPaint(
+                        painter: RibbonPainter(Design.accent, opacity: .65),
+                      ),
+                    ),
+                  ),
+                SizedBox(
+                  width: double.infinity,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: 4,
+                      bottom: title == 'Cântări' ? 16 : 4,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          subtitle,
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 24),
             ...children,
           ],
@@ -436,14 +498,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     await perform(() async {
       final value = project == null
           ? ref.read(storeProvider).create(newTitle, newDescription)
-          : MusicProject(
-              id: project.id,
-              title: newTitle,
-              description: newDescription,
-              createdAt: project.createdAt,
-              updatedAt: DateTime.now().toUtc(),
-              chart: project.chart,
-            );
+          : project.copyWith(title: newTitle, description: newDescription);
       await ref.read(projectsProvider.notifier).save(value);
     });
   }

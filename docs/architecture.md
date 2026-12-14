@@ -1,5 +1,11 @@
 # MusicMind AI — architecture and roadmap
 
+2026-11-16 functional Cântări increment: search now covers Romanian-folded title/lyrics; actual library openings and selected reading keys persist independently of authored project revisions. Saved songs use the existing-style reader and retain an Edit path into the unchanged editor session. No backend or dependency was added. The full Cântări scope still requires metadata/sections, more import/export and physical-platform acceptance before the next audio modules. See [audit, plan and limits](cantari-development.md).
+
+2026-11-16 design refresh: [MusicMind_AI_Design_Spec.md](../lib/assets/design_references/MusicMind_AI_Design_Spec.md) supplies the authoritative UI/UX tokens and behavior. Native graphite/teal presentation refines retained root pages; pushed details hide the root pill and preserve natural Back. Tuner processing/platform capture remain unchanged. The new colors/navigation supersede the older design-system paragraph below. See [scope and evidence](design-refresh.md).
+
+2026-10-22 navigation integration: the production shell now uses retained horizontal pages Cântări / Tuner / Tools, starts at Tuner, and synchronizes bottom navigation and routes. Existing project/settings/dashboard/editor routes remain accessible. Tuner capture, DSP and controller contracts are unchanged. See [integration details](phase0-integration.md). This supersedes the older rail/four-tab screen-map description below.
+
 Phase 3 photo import adds separate platform image-picker/OCR adapters, a deterministic word-box-to-chart proposal, an editable review dialog, and device-local original-image storage. Android uses bundled ML Kit Latin OCR; Web uses on-demand Tesseract.js in a browser worker. No backend uploads or recognition service was added. See [photo import boundaries](photo-import.md).
 
 Phase 3 feature implementation: standalone Dart chord parser, key-aware/semitone transposition, Roman/Nashville views, instrument concert/written conversion, inline/column lyric handling, bounded local chart revisions and UTF-8 text/ChordPro/JSON export adapters. See [scope, conventions and acceptance](transposer.md). Platform acceptance is recorded separately in validation.md.

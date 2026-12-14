@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../screens.dart' show PageBody;
+import '../../core/design.dart';
+import '../../core/music_visuals.dart';
 import '../state.dart';
 import 'controller.dart';
 import 'pitch.dart';
@@ -14,12 +15,7 @@ class TunerScreen extends ConsumerStatefulWidget {
 
 class _TunerScreenState extends ConsumerState<TunerScreen>
     with WidgetsBindingObserver {
-  String tuning = 'Standard';
-  List<int> custom = [...tuningPresets['Standard']!];
   int? selectedString;
-  bool chromatic = false;
-  final customInput = TextEditingController(text: 'E2 A2 D3 G3 B3 E4');
-  String? customError;
   @override
   void initState() {
     super.initState();
@@ -29,7 +25,6 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    customInput.dispose();
     super.dispose();
   }
 
@@ -46,7 +41,7 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
   Widget build(BuildContext context) {
     final audio = ref.watch(tunerProvider);
     final a4 = ref.watch(settingsProvider).a4;
-    final notes = tuning == 'Custom' ? custom : tuningPresets[tuning]!;
+    final notes = tuningPresets['Standard']!;
     final pitch = audio.pitch;
     final midi = pitch == null
         ? null
@@ -59,243 +54,321 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
         }
       }
     }
-    final target = chromatic
-        ? (midi?.round() ?? 69)
-        : notes[selectedString ?? nearest];
+    final target = notes[selectedString ?? nearest];
     final cents = midi == null ? null : (midi - target) * 100;
     final inTune = cents != null && cents.abs() <= 5 && !audio.holding;
     final active =
         audio.status == TunerStatus.listening ||
         audio.status == TunerStatus.requesting;
-    final color = inTune
-        ? Theme.of(context).colorScheme.primary
-        : Theme.of(context).colorScheme.secondary;
-    return PageBody(
-      title: 'Guitar Tuner',
-      subtitle: 'Local chromatic pitch tracking. No audio leaves your device.',
-      children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      Text(
-                        pitch == null ? '—' : midiName(midi!.round()),
-                        style: Theme.of(context).textTheme.displayLarge
-                            ?.copyWith(
-                              color: color,
-                              fontSize: 76,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                      Text(
-                        pitch == null
-                            ? 'Play one string clearly'
-                            : '${pitch.frequency.toStringAsFixed(2)} Hz',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 12),
-                      TweenAnimationBuilder<double>(
-                        tween: Tween(end: cents?.clamp(-50.0, 50.0) ?? 0),
-                        duration: const Duration(milliseconds: 180),
-                        builder: (context, value, _) => SizedBox(
-                          height: 110,
-                          width: double.infinity,
-                          child: CustomPaint(
-                            painter: NeedlePainter(
-                              value,
-                              cents != null,
-                              color,
-                              Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Text(
-                        cents == null
-                            ? 'Waiting for a stable pitch'
-                            : audio.holding
-                            ? 'Last reading ? pluck again'
-                            : inTune
-                            ? 'In tune · ${cents.toStringAsFixed(1)} cents'
-                            : '${cents < 0 ? 'Flat · tune up' : 'Sharp · tune down'} · ${cents.abs().toStringAsFixed(1)} cents',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Target ${midiName(target)} · ${midiToFrequency(target, a4: a4).toStringAsFixed(2)} Hz · A4 ${a4.toStringAsFixed(1)} Hz',
-                      ),
-                      if (pitch != null)
+    final color = pitch == null
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : inTune
+        ? Design.accent
+        : cents!.abs() <= 25
+        ? Design.warning
+        : Design.error;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ColoredBox(
+      color: dark ? Colors.transparent : Theme.of(context).colorScheme.surface,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          final message =
+              audio.message ??
+              (audio.status == TunerStatus.requesting
+                  ? 'Allow microphone access when your device asks.'
+                  : null);
+          final messagePainter = TextPainter(
+            text: TextSpan(
+              text: message ?? '',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout(maxWidth: math.min(400, constraints.maxWidth - 40));
+          final messageHeight = message == null
+              ? 0.0
+              : messagePainter.height + 12;
+          messagePainter.dispose();
+          // Allocate the available viewport to the visuals rather than packing
+          // fixed-height sections at the top. Scroll only for accessibility or
+          // unusually short windows, never by clipping essential controls.
+          final contentHeight = math.max(
+            constraints.maxHeight,
+            480 + (scale - 1) * 1000 + messageHeight,
+          );
+          final gap = (contentHeight * .018).clamp(8.0, 18.0);
+          return SingleChildScrollView(
+            child: SizedBox(
+              height: contentHeight,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         Text(
-                          'Periodicity ${(pitch.periodicity * 100).toStringAsFixed(0)}% · signal ${(20 * math.log(pitch.rms) / math.ln10).toStringAsFixed(0)} dBFS',
-                          style: Theme.of(context).textTheme.bodySmall,
+                          'Guitar Tuner',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.headlineMedium?.copyWith(fontSize: 27),
                         ),
-                      const SizedBox(height: 20),
-                      GuitarStrings(
-                        notes: notes,
-                        highlighted: chromatic
-                            ? null
-                            : selectedString ??
+                        SizedBox(height: gap),
+                        Expanded(
+                          flex: 5,
+                          child: Builder(
+                            builder: (context) {
+                              final dial = TweenAnimationBuilder<double>(
+                                tween: Tween(
+                                  end: cents?.clamp(-50.0, 50.0) ?? 0,
+                                ),
+                                duration: const Duration(milliseconds: 180),
+                                builder: (context, value, _) => Semantics(
+                                  label: audio.status == TunerStatus.requesting
+                                      ? 'Requesting microphone permission'
+                                      : pitch == null
+                                      ? active
+                                            ? 'Listening for a note'
+                                            : 'Tuner idle'
+                                      : audio.holding
+                                      ? 'Last reading, not a live measurement'
+                                      : inTune
+                                      ? 'In tune'
+                                      : cents! < 0
+                                      ? 'Flat'
+                                      : 'Sharp',
+                                  child: CustomPaint(
+                                    painter: NeedlePainter(
+                                      value,
+                                      cents != null,
+                                      color,
+                                      Theme.of(context).colorScheme.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              );
+                              final reading = Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Semantics(
+                                    liveRegion: true,
+                                    label: 'Detected note',
+                                    child: Text(
+                                      pitch == null
+                                          ? '—'
+                                          : midiName(midi!.round()),
+                                      style: TextStyle(
+                                        fontSize: 56,
+                                        height: 1,
+                                        fontWeight: FontWeight.w700,
+                                        color: color,
+                                      ),
+                                    ),
+                                  ),
+                                  if (pitch != null) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${pitch.frequency.toStringAsFixed(2)} Hz',
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    Semantics(
+                                      liveRegion: true,
+                                      child: Text(
+                                        '${cents!.toStringAsFixed(1)} cents \u00b7 ${audio.holding
+                                            ? 'Last reading'
+                                            : inTune
+                                            ? 'Tuned'
+                                            : cents < 0
+                                            ? 'Flat'
+                                            : 'Sharp'}',
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(color: color),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              );
+                              // Large text uses more vertical space and scrolls;
+                              // never paint scale markings underneath the note.
+                              if (scale > 1.2) {
+                                return Column(
+                                  children: [
+                                    Expanded(
+                                      child: SizedBox(
+                                        width: double.infinity,
+                                        child: dial,
+                                      ),
+                                    ),
+                                    reading,
+                                  ],
+                                );
+                              }
+                              return Stack(
+                                children: [
+                                  Positioned.fill(child: dial),
+                                  Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: reading,
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                        SizedBox(height: gap),
+                        Expanded(
+                          flex: 6,
+                          child: LayoutBuilder(
+                            builder: (context, headstock) => GuitarStrings(
+                              height: headstock.maxHeight,
+                              notes: notes,
+                              highlighted:
+                                  selectedString ??
                                   (pitch == null ? null : nearest),
-                        inTune: inTune && !audio.holding,
-                        onSelected: (index) => setState(() {
-                          chromatic = false;
-                          selectedString = index;
-                        }),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        selectedString == null
-                            ? 'AUTO ? Pluck one open string'
-                            : 'MANUAL ? Tap Auto string to detect strings',
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 20),
-                      FilledButton.icon(
-                        onPressed: () => active
-                            ? ref.read(tunerProvider.notifier).stop()
-                            : ref.read(tunerProvider.notifier).start(),
-                        icon: Icon(active ? Icons.stop : Icons.mic),
-                        label: Text(
-                          audio.status == TunerStatus.requesting
-                              ? 'Cancel microphone request'
-                              : active
-                              ? 'Stop tuner'
-                              : 'Start tuner',
-                        ),
-                      ),
-                      if (audio.status == TunerStatus.requesting)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 12),
-                          child: Text(
-                            'Allow microphone access when your device asks.',
+                              inTune: inTune && !audio.holding,
+                              onSelected: (index) =>
+                                  setState(() => selectedString = index),
+                            ),
                           ),
                         ),
-                      if (audio.message != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Text(audio.message!),
+                        SizedBox(height: gap),
+                        Center(
+                          child: SizedBox(
+                            width: 280,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(32),
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Color(0xff60f1d6),
+                                    Color(0xff00d4b9),
+                                    Color(0xff00ad9d),
+                                  ],
+                                ),
+                                border: Border.all(
+                                  color: const Color(
+                                    0xff83ffee,
+                                  ).withValues(alpha: .6),
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Design.accent.withValues(alpha: .19),
+                                    blurRadius: 22,
+                                    spreadRadius: -4,
+                                  ),
+                                ],
+                              ),
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.transparent,
+                                  shadowColor: Colors.transparent,
+                                  foregroundColor: const Color(0xff03251f),
+                                  textStyle: const TextStyle(
+                                    fontFamily: 'Roboto',
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                onPressed: () => active
+                                    ? ref.read(tunerProvider.notifier).stop()
+                                    : ref.read(tunerProvider.notifier).start(),
+                                icon: Icon(active ? Icons.stop : Icons.mic),
+                                label: Text(
+                                  audio.status == TunerStatus.requesting
+                                      ? 'Cancel microphone request'
+                                      : active
+                                      ? 'Stop Tuner'
+                                      : 'Start Tuner',
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: tuning,
-                decoration: const InputDecoration(labelText: 'Tuning'),
-                items: [
-                  for (final name in [...tuningPresets.keys, 'Custom'])
-                    DropdownMenuItem(value: name, child: Text(name)),
-                ],
-                onChanged: (value) => setState(() {
-                  tuning = value!;
-                  selectedString = null;
-                  chromatic = false;
-                }),
-              ),
-              if (tuning == 'Custom')
-                Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: TextField(
-                    controller: customInput,
-                    decoration: InputDecoration(
-                      labelText: 'Six strings, low to high',
-                      helperText:
-                          'Include octaves, e.g. D2 A2 D3 G3 A3 D4. Press Enter to apply.',
-                      errorText: customError,
-                      suffixIcon: IconButton(
-                        tooltip: 'Apply custom tuning',
-                        icon: const Icon(Icons.check),
-                        onPressed: applyCustom,
-                      ),
-                    ),
-                    onSubmitted: (_) => applyCustom(),
-                  ),
-                ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: const Text('Chromatic'),
-                    selected: chromatic,
-                    onSelected: (_) => setState(() {
-                      chromatic = true;
-                      selectedString = null;
-                    }),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Auto string'),
-                    selected: !chromatic && selectedString == null,
-                    onSelected: (_) => setState(() {
-                      chromatic = false;
-                      selectedString = null;
-                    }),
-                  ),
-                  for (var i = 0; i < notes.length; i++)
-                    ChoiceChip(
-                      label: Text('${6 - i} · ${midiName(notes[i])}'),
-                      selected: !chromatic && selectedString == i,
-                      onSelected: (_) => setState(() {
-                        chromatic = false;
-                        selectedString = i;
-                      }),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              if (audio.waveform.isNotEmpty)
-                Semantics(
-                  label: 'Live microphone waveform',
-                  child: SizedBox(
-                    height: 80,
-                    child: CustomPaint(
-                      painter: WaveformPainter(audio.waveform, color),
+                        SizedBox(height: gap * .6),
+                        Center(
+                          child: ChoiceChip(
+                            avatar: const Icon(Icons.gps_fixed, size: 18),
+                            label: const Text('Auto String'),
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.surface.withValues(alpha: .5),
+                            selectedColor: Design.accent.withValues(alpha: .06),
+                            side: BorderSide(
+                              color: Design.accent.withValues(alpha: .5),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 28,
+                              vertical: 6,
+                            ),
+                            selected: selectedString == null,
+                            onSelected: (_) =>
+                                setState(() => selectedString = null),
+                          ),
+                        ),
+                        if (message != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(message, textAlign: TextAlign.center),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-              const SizedBox(height: 16),
-              const Text(
-                'For best results, play a single open string and mute the others. Periodicity measures signal repetition, not guaranteed pitch accuracy. Strong harmonics, background music and very quiet input can prevent a reliable reading. Calibration is in Settings.',
               ),
-            ],
-          ),
-        ),
-      ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class FlatSymbolPainter extends CustomPainter {
+  const FlatSymbolPainter(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(4, 2)
+      ..lineTo(4, 27)
+      ..cubicTo(21, 18, 16, 10, 4, 17);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round,
     );
   }
 
-  void applyCustom() {
-    try {
-      final values = customInput.text
-          .trim()
-          .split(RegExp(r'[\s,]+'))
-          .map(parseNote)
-          .toList();
-      if (values.length != 6) {
-        throw const FormatException('Enter exactly six notes.');
-      }
-      setState(() {
-        custom = values;
-        customError = null;
-        selectedString = null;
-        chromatic = false;
-      });
-    } on FormatException catch (error) {
-      setState(() => customError = error.message);
-    }
-  }
+  @override
+  bool shouldRepaint(FlatSymbolPainter oldDelegate) =>
+      color != oldDelegate.color;
+}
+
+/// Shared vertical anchors keep labels, connectors and string paths aligned.
+abstract final class HeadstockLayout {
+  // Low-to-high E2 A2 D3 G3 B3 E4. Bass strings are on the left,
+  // with low E closest to the nut; treble strings mirror on the right.
+  static const stringRows = [.72, .43, .14, .14, .43, .72];
 }
 
 class GuitarStrings extends StatelessWidget {
@@ -305,62 +378,92 @@ class GuitarStrings extends StatelessWidget {
     required this.highlighted,
     required this.inTune,
     required this.onSelected,
+    this.height = 290,
   });
+  final double height;
   final List<int> notes;
   final int? highlighted;
   final bool inTune;
   final ValueChanged<int> onSelected;
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    const green = Design.accent;
+    final labelSize = math.max(48.0, math.min(56.0, height * .25));
     Widget peg(int index) {
       final selected = highlighted == index;
       return Semantics(
+        key: ValueKey('tuner-string-$index'),
         selected: selected,
-        child: OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(64, 58),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-            backgroundColor: selected
-                ? (inTune ? scheme.primaryContainer : scheme.secondaryContainer)
-                : scheme.surfaceContainerHighest,
-            side: BorderSide(
-              color: selected ? scheme.primary : scheme.outlineVariant,
-              width: selected ? 2 : 1,
-            ),
-          ),
-          onPressed: () => onSelected(index),
-          child: Text(
-            '${6 - index} · ${midiName(notes[index])}',
-            style: const TextStyle(fontWeight: FontWeight.bold),
+        label: 'String ${6 - index}, ${midiName(notes[index])}',
+        child: SizedBox(
+          width: labelSize,
+          height: labelSize,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    shape: const CircleBorder(),
+                    foregroundColor: selected ? green : scheme.onSurfaceVariant,
+                    backgroundColor: selected
+                        ? green.withValues(alpha: .10)
+                        : scheme.surface,
+                    side: BorderSide(
+                      color: selected
+                          ? green
+                          : scheme.outline.withValues(alpha: .4),
+                      width: selected ? 1.5 : 1,
+                    ),
+                  ),
+                  onPressed: () => onSelected(index),
+                  child: Text(
+                    midiName(notes[index]).replaceAll(RegExp(r'-?\d+$'), ''),
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+              if (selected && inTune)
+                const Positioned(
+                  right: -2,
+                  top: -2,
+                  child: Icon(Icons.check_circle, color: green, size: 21),
+                ),
+            ],
           ),
         ),
       );
     }
 
+    Widget labels(List<int> indices) => Stack(
+      children: [
+        for (final index in indices)
+          Positioned(
+            top: height * HeadstockLayout.stringRows[index] - labelSize / 2,
+            left: 0,
+            right: 0,
+            child: Center(child: peg(index)),
+          ),
+      ],
+    );
     return SizedBox(
-      height: 250 * MediaQuery.textScalerOf(context).scale(1),
+      height: height,
       child: Row(
         children: [
+          Expanded(child: labels([2, 1, 0])),
           Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [peg(2), peg(1), peg(0)],
-            ),
-          ),
-          Expanded(
+            flex: 3,
             child: CustomPaint(
-              size: const Size(double.infinity, 250),
+              size: const Size(double.infinity, 290),
               painter: HeadstockPainter(scheme),
             ),
           ),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [peg(3), peg(4), peg(5)],
-            ),
-          ),
+          Expanded(child: labels([3, 4, 5])),
         ],
       ),
     );
@@ -372,33 +475,151 @@ class HeadstockPainter extends CustomPainter {
   final ColorScheme scheme;
   @override
   void paint(Canvas canvas, Size size) {
-    final body = Rect.fromLTWH(
-      size.width * .12,
-      8,
-      size.width * .76,
-      size.height - 16,
+    final w = size.width, h = size.height;
+    final body = Path()
+      ..moveTo(w * .25, h * .08)
+      ..cubicTo(w * .4, h * .07, w * .4, 0, w * .5, h * .015)
+      ..cubicTo(w * .6, 0, w * .62, h * .07, w * .75, h * .08)
+      ..lineTo(w * .71, h * .66)
+      ..lineTo(w * .65, h * .77)
+      ..lineTo(w * .65, h)
+      ..lineTo(w * .35, h)
+      ..lineTo(w * .35, h * .77)
+      ..lineTo(w * .29, h * .66)
+      ..close();
+    canvas.drawShadow(body, Colors.black, 12, false);
+    canvas.drawPath(
+      body,
+      Paint()
+        ..shader = LinearGradient(
+          colors: const [
+            Color(0xff090b0e),
+            Color(0xff242932),
+            Color(0xff0c0e12),
+          ],
+        ).createShader(Offset.zero & size),
     );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(body, const Radius.circular(28)),
-      Paint()..color = scheme.surfaceContainerHighest,
+    canvas.drawPath(
+      body,
+      Paint()
+        ..color = const Color(0xff343941)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
     );
-    for (var i = 0; i < 6; i++) {
-      final x = size.width * (.3 + i * .08);
-      canvas.drawLine(
-        Offset(x, 30),
-        Offset(x, size.height),
+    final steel = LinearGradient(
+      colors: const [
+        Color(0xff4b5053),
+        Color(0xfff6f5e8),
+        Color(0xff777e82),
+        Color(0xffe4e5dd),
+      ],
+      stops: const [0, .35, .55, 1],
+    );
+    // Fine wood grain, restrained binding and a small inlaid audio mark.
+    canvas.save();
+    canvas.clipPath(body);
+    for (var i = 0; i < 27; i++) {
+      final x = w * (.27 + i * .018);
+      final grain = Path()
+        ..moveTo(x, 0)
+        ..cubicTo(x - 4, h * .28, x + 5, h * .62, x - 2, h);
+      canvas.drawPath(
+        grain,
         Paint()
-          ..color = scheme.outline.withValues(alpha: .6)
-          ..strokeWidth = 2 - i * .2,
+          ..color = const Color(
+            0xffb3a487,
+          ).withValues(alpha: i % 4 == 0 ? .12 : .035)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = i % 4 == 0 ? 1 : .5,
       );
     }
-    canvas.drawLine(
-      Offset(size.width * .2, size.height - 24),
-      Offset(size.width * .8, size.height - 24),
+    canvas.restore();
+    canvas.drawPath(
+      body,
       Paint()
-        ..color = scheme.primary
-        ..strokeWidth = 5,
+        ..color = Design.accent.withValues(alpha: .12)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
     );
+    canvas.save();
+    canvas.translate(w * .44, h * .15);
+    AudioMarkPainter(
+      Design.accent.withValues(alpha: .7),
+    ).paint(canvas, Size(w * .12, h * .10));
+    canvas.restore();
+    // Minimal grey connectors terminate at the same anchors as each string.
+    for (var i = 0; i < 6; i++) {
+      final left = i < 3;
+      final y = h * HeadstockLayout.stringRows[i];
+      canvas.drawLine(
+        Offset(left ? 0 : w, y),
+        Offset(w * (left ? .34 : .66), y),
+        Paint()
+          ..color = scheme.onSurfaceVariant.withValues(alpha: .55)
+          ..strokeWidth = 1.2
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+    // Silver post centers, with the same attachment coordinates as connectors.
+    for (var i = 0; i < 6; i++) {
+      final center = Offset(
+        w * (i < 3 ? .34 : .66),
+        h * HeadstockLayout.stringRows[i],
+      );
+      final r = (w * .033).clamp(3.0, 7.0);
+      canvas.drawCircle(
+        center,
+        r + 1.5,
+        Paint()..color = const Color(0xff090d0e),
+      );
+      canvas.drawCircle(
+        center,
+        r,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-.4, -.4),
+            colors: const [
+              Color(0xffc8d1d0),
+              Color(0xff59676b),
+              Color(0xff242e32),
+            ],
+          ).createShader(Rect.fromCircle(center: center, radius: r)),
+      );
+      canvas.drawCircle(
+        center,
+        r * .48,
+        Paint()..color = const Color(0xff111b1f),
+      );
+    }
+    // Six strings fan from the tuning posts to the nut, then down the neck.
+    for (var i = 0; i < 6; i++) {
+      final left = i < 3;
+      final postX = w * (left ? .34 : .66);
+      final postY = h * HeadstockLayout.stringRows[i];
+      final endX = w * (.38 + i * .048);
+      final path = Path()
+        ..moveTo(postX, postY)
+        ..lineTo(endX, h * .79)
+        ..lineTo(endX, h);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = scheme.onSurfaceVariant.withValues(alpha: .85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8 - i * .2,
+      );
+    }
+    final nut = Rect.fromLTWH(w * .34, h * .78, w * .32, 5);
+    canvas.drawRect(nut, Paint()..shader = steel.createShader(nut));
+    for (final y in [.88, .98]) {
+      canvas.drawLine(
+        Offset(w * .35, h * y),
+        Offset(w * .65, h * y),
+        Paint()
+          ..color = const Color(0xff777c7d)
+          ..strokeWidth = 2,
+      );
+    }
   }
 
   @override
@@ -412,24 +633,141 @@ class NeedlePainter extends CustomPainter {
   final Color color, foreground;
   @override
   void paint(Canvas canvas, Size size) {
-    final center = size.width / 2;
-    final paint = Paint()
-      ..color = foreground.withValues(alpha: 0.3)
-      ..strokeWidth = 2;
-    for (var i = -5; i <= 5; i++) {
-      final x = center + i * size.width * 0.085;
-      canvas.drawLine(Offset(x, 55), Offset(x, i == 0 ? 20 : 40), paint);
+    final radius = math.max(1.0, math.min(size.width * .43, size.height - 55));
+    final origin = Offset(size.width / 2, size.height - 25);
+    final bounds = Rect.fromCircle(center: origin, radius: radius);
+    // Controlled illumination belongs to the dial; it never indicates a pitch.
+    canvas.drawCircle(
+      origin.translate(0, -radius * .45),
+      radius * .85,
+      Paint()
+        ..shader =
+            RadialGradient(
+              colors: [
+                Design.accent.withValues(alpha: .09),
+                Design.accent.withValues(alpha: 0),
+              ],
+            ).createShader(
+              Rect.fromCircle(
+                center: origin.translate(0, -radius * .45),
+                radius: radius * .85,
+              ),
+            ),
+    );
+    final base = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7;
+    for (var i = 0; i < 100; i++) {
+      final deviation = (-50 + i).abs();
+      final color = deviation <= 5
+          ? Design.accent
+          : deviation < 25
+          ? Color.lerp(Design.accent, Design.warning, (deviation - 5) / 20)!
+          : Color.lerp(Design.warning, Design.error, (deviation - 25) / 25)!;
+      final angle = math.pi + i / 100 * math.pi;
+      canvas.drawArc(
+        bounds,
+        angle,
+        math.pi / 100 * .88,
+        false,
+        base..color = color.withValues(alpha: .92),
+      );
+      canvas.drawArc(
+        bounds,
+        angle,
+        math.pi / 100,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 12
+          ..color = color.withValues(alpha: .11)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+      );
     }
-    if (active) {
-      final x = center + cents / 50 * size.width * 0.425;
+    for (var i = 0; i <= 50; i++) {
+      final angle = math.pi + i / 50 * math.pi;
+      final direction = Offset(math.cos(angle), math.sin(angle));
+      final tickCents = -50 + i * 2;
+      final tickColor = tickCents.abs() <= 6
+          ? Design.accent
+          : tickCents.abs() <= 24
+          ? Design.warning
+          : Design.error;
       canvas.drawLine(
-        Offset(x, 15),
-        Offset(x, 85),
+        origin + direction * (radius - 7),
+        origin + direction * (radius - (i % 5 == 0 ? 22 : 14)),
+        Paint()
+          ..color = tickColor.withValues(alpha: .65)
+          ..strokeWidth = i % 5 == 0 ? 1.3 : .7,
+      );
+    }
+    void label(
+      String value,
+      Offset center, {
+      double fontSize = 11,
+      Color? color,
+    }) {
+      final text = TextPainter(
+        text: TextSpan(
+          text: value,
+          style: TextStyle(
+            color: color ?? foreground.withValues(alpha: .8),
+            fontFamily: 'Roboto',
+            fontSize: fontSize,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      text.paint(canvas, center - Offset(text.width / 2, text.height / 2));
+      text.dispose();
+    }
+
+    for (var i = 0; i <= 10; i++) {
+      final value = -50 + i * 10, angle = math.pi + i / 10 * math.pi;
+      label(
+        value > 0 ? '+$value' : '$value',
+        origin + Offset(math.cos(angle), math.sin(angle)) * (radius + 18),
+        color: value == 0 ? Design.accent : null,
+      );
+    }
+    canvas.save();
+    canvas.translate(12, size.height - 29);
+    FlatSymbolPainter(
+      foreground.withValues(alpha: .8),
+    ).paint(canvas, const Size(20, 30));
+    canvas.restore();
+    label('#', Offset(size.width - 17, size.height - 9), fontSize: 24);
+    if (active) {
+      final angle = math.pi + (cents.clamp(-50, 50) + 50) / 100 * math.pi;
+      final direction = Offset(math.cos(angle), math.sin(angle));
+      final tip = origin + direction * (radius + 6),
+          tail = origin + direction * math.max(12, radius - 36);
+      canvas.drawLine(
+        tail,
+        tip,
+        Paint()
+          ..color = color.withValues(alpha: .5)
+          ..strokeWidth = 8
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+      );
+      canvas.drawLine(
+        tail,
+        tip,
         Paint()
           ..color = color
-          ..strokeWidth = 4,
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round,
       );
-      canvas.drawCircle(Offset(x, 85), 5, Paint()..color = color);
+      canvas.drawLine(
+        tail,
+        tip,
+        Paint()
+          ..color = Colors.white.withValues(alpha: .8)
+          ..strokeWidth = 1
+          ..strokeCap = StrokeCap.round,
+      );
     }
   }
 
